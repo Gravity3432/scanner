@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>UNBOX — Blind Box Revealer</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#07060b;--bg2:#0d0b14;--bg3:#141120;
+  --surface:#1a1528;--surface2:#221d33;--surface3:#2a2440;
+  --crimson:#c41e3a;--crimson-glow:#ff2d55;--crimson-dark:#8a1528;
+  --violet:#7b2ff7;--violet-glow:#a855f7;
+  --text:#c8c4d4;--text-dim:#7a7590;--text-bright:#eae6f4;
+  --border:#2a2440;--border-glow:#3d3560;
+  --glass:rgba(20,17,32,0.75);
+  --radius:12px;--radius-sm:8px;
+}
+html{font-size:16px;-webkit-tap-highlight-color:transparent}
+body{
+  font-family:'Inter',system-ui,sans-serif;
+  background:var(--bg);color:var(--text);
+  min-height:100dvh;overflow-x:hidden;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 50% -20%,rgba(123,47,247,0.08),transparent),
+    radial-gradient(ellipse 60% 40% at 80% 100%,rgba(196,30,58,0.06),transparent);
+}
+h1,h2,h3,.brand{font-family:'Cinzel',serif}
+code,.mono{font-family:'JetBrains Mono',monospace}
+
+/* ── Shell ── */
+.app{max-width:480px;margin:0 auto;padding:0 16px 100px}
+header{
+  text-align:center;padding:28px 0 20px;
+  border-bottom:1px solid var(--border);
+  margin-bottom:20px;
+}
+header h1{
+  font-size:1.6rem;letter-spacing:.12em;font-weight:900;
+  background:linear-gradient(135deg,var(--crimson-glow),var(--violet-glow));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
+}
+header p{font-size:.78rem;color:var(--text-dim);margin-top:4px;letter-spacing:.06em}
+
+/* ── Tabs ── */
+.tabs{
+  display:flex;gap:4px;
+  background:var(--surface);border-radius:var(--radius);
+  padding:4px;margin-bottom:20px;
+  border:1px solid var(--border);
+}
+.tab{
+  flex:1;padding:10px 6px;text-align:center;
+  font-size:.72rem;font-weight:600;letter-spacing:.04em;
+  color:var(--text-dim);cursor:pointer;
+  border-radius:var(--radius-sm);transition:.2s;
+  border:none;background:none;
+  text-transform:uppercase;
+}
+.tab.active{
+  background:linear-gradient(135deg,var(--crimson-dark),rgba(123,47,247,0.3));
+  color:var(--text-bright);
+  box-shadow:0 2px 12px rgba(196,30,58,0.2);
+}
+.tab:not(.active):hover{color:var(--text);background:var(--surface2)}
+
+/* ── Panels ── */
+.panel{display:none}
+.panel.active{display:block}
+
+/* ── Scanner ── */
+#scanner-region{
+  border-radius:var(--radius);overflow:hidden;
+  border:2px solid var(--border);
+  margin-bottom:16px;position:relative;
+  background:#000;min-height:260px;
+}
+#scanner-region video{border-radius:var(--radius) !important}
+#scanner-region img{display:none !important}
+.scan-overlay{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:200px;height:200px;z-index:10;pointer-events:none;
+}
+.scan-overlay::before,.scan-overlay::after,
+.scan-overlay span::before,.scan-overlay span::after{
+  content:'';position:absolute;width:30px;height:30px;
+  border-color:var(--crimson-glow);border-style:solid;
+}
+.scan-overlay::before{top:0;left:0;border-width:3px 0 0 3px;border-radius:4px 0 0 0}
+.scan-overlay::after{top:0;right:0;border-width:3px 3px 0 0;border-radius:0 4px 0 0}
+.scan-overlay span::before{bottom:0;left:0;border-width:0 0 3px 3px;border-radius:0 0 0 4px}
+.scan-overlay span::after{bottom:0;right:0;border-width:0 3px 3px 0;border-radius:0 0 4px 0}
+.scan-line{
+  position:absolute;top:0;left:10%;width:80%;height:2px;
+  background:linear-gradient(90deg,transparent,var(--crimson-glow),transparent);
+  animation:scanMove 2s ease-in-out infinite;
+  box-shadow:0 0 12px var(--crimson-glow);z-index:11;
+}
+@keyframes scanMove{0%,100%{top:10%}50%{top:90%}}
+
+.scanner-controls{display:flex;gap:8px;margin-bottom:16px}
+.btn{
+  flex:1;padding:12px 16px;
+  font-family:'Inter',sans-serif;font-size:.82rem;font-weight:600;
+  border:1px solid var(--border);border-radius:var(--radius-sm);
+  cursor:pointer;transition:.2s;
+  color:var(--text);background:var(--surface);
+  text-transform:uppercase;letter-spacing:.04em;
+}
+.btn:hover{border-color:var(--border-glow);background:var(--surface2)}
+.btn:active{transform:scale(.97)}
+.btn-primary{
+  background:linear-gradient(135deg,var(--crimson),var(--crimson-dark));
+  border-color:var(--crimson);color:#fff;
+}
+.btn-primary:hover{
+  box-shadow:0 4px 20px rgba(196,30,58,0.3);
+  border-color:var(--crimson-glow);
+}
+.btn-violet{
+  background:linear-gradient(135deg,var(--violet),rgba(123,47,247,0.6));
+  border-color:var(--violet);color:#fff;
+}
+.btn-violet:hover{box-shadow:0 4px 20px rgba(123,47,247,0.3)}
+.btn-sm{padding:8px 12px;font-size:.72rem}
+.btn-ghost{background:transparent;border-color:var(--border)}
+
+/* ── Inputs ── */
+.input-group{margin-bottom:16px}
+.input-group label{
+  display:block;font-size:.72rem;color:var(--text-dim);
+  margin-bottom:6px;text-transform:uppercase;letter-spacing:.06em;
+  font-weight:600;
+}
+input[type="text"],input[type="url"],textarea,select{
+  width:100%;padding:12px 14px;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius-sm);color:var(--text-bright);
+  font-family:'Inter',sans-serif;font-size:.88rem;
+  transition:.2s;outline:none;
+}
+input:focus,textarea:focus,select:focus{
+  border-color:var(--violet);
+  box-shadow:0 0 0 3px rgba(123,47,247,0.15);
+}
+textarea{resize:vertical;min-height:80px}
+select{cursor:pointer;appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%237a7590'%3E%3Cpath d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 12px center;
+}
+::placeholder{color:var(--text-dim)}
+
+/* ── Result Card ── */
+.result-card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);overflow:hidden;
+  margin-bottom:16px;animation:slideUp .3s ease;
+}
+.result-card.found{border-color:var(--crimson);
+  box-shadow:0 4px 30px rgba(196,30,58,0.15)}
+.result-card.not-found{border-color:var(--text-dim)}
+.result-header{
+  padding:16px;display:flex;align-items:center;gap:12px;
+  border-bottom:1px solid var(--border);
+}
+.result-icon{
+  width:48px;height:48px;border-radius:var(--radius-sm);
+  display:flex;align-items:center;justify-content:center;
+  font-size:1.5rem;flex-shrink:0;
+}
+.result-card.found .result-icon{
+  background:linear-gradient(135deg,var(--crimson-dark),rgba(123,47,247,0.3));
+}
+.result-card.not-found .result-icon{background:var(--surface2)}
+.result-title{font-family:'Cinzel',serif;font-size:1rem;color:var(--text-bright);font-weight:700}
+.result-series{font-size:.75rem;color:var(--text-dim);margin-top:2px}
+.result-body{padding:16px}
+.result-meta{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.meta-tag{
+  padding:4px 10px;border-radius:20px;font-size:.7rem;
+  background:var(--surface2);border:1px solid var(--border);
+  color:var(--text-dim);font-weight:500;
+}
+.meta-tag.rare{border-color:var(--crimson);color:var(--crimson-glow);
+  background:rgba(196,30,58,0.1)}
+.meta-tag.secret{border-color:var(--violet);color:var(--violet-glow);
+  background:rgba(123,47,247,0.1)}
+.result-img{
+  width:100%;max-height:280px;object-fit:contain;
+  border-radius:var(--radius-sm);margin-bottom:12px;
+  background:var(--bg2);
+}
+.result-code{
+  font-family:'JetBrains Mono',monospace;font-size:.78rem;
+  color:var(--text-dim);word-break:break-all;
+}
+
+/* ── Database list ── */
+.db-search{position:relative;margin-bottom:16px}
+.db-search input{padding-left:36px}
+.db-search::before{
+  content:'⌕';position:absolute;left:12px;top:50%;transform:translateY(-50%);
+  color:var(--text-dim);font-size:1.1rem;
+}
+.series-group{margin-bottom:16px}
+.series-title{
+  font-family:'Cinzel',serif;font-size:.85rem;
+  color:var(--crimson-glow);padding:8px 0;
+  border-bottom:1px solid var(--border);margin-bottom:8px;
+  display:flex;justify-content:space-between;align-items:center;
+  cursor:pointer;
+}
+.series-title .count{
+  font-family:'JetBrains Mono',monospace;font-size:.7rem;
+  color:var(--text-dim);
+}
+.figure-row{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 12px;margin-bottom:4px;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius-sm);cursor:pointer;transition:.2s;
+}
+.figure-row:hover{border-color:var(--border-glow);background:var(--surface2)}
+.figure-row .fig-name{flex:1;font-size:.85rem;color:var(--text-bright)}
+.figure-row .fig-code{
+  font-family:'JetBrains Mono',monospace;font-size:.7rem;
+  color:var(--text-dim);
+}
+.figure-row .fig-rarity{font-size:.65rem;padding:2px 8px;border-radius:10px}
+
+/* ── Add Form ── */
+.form-section{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);padding:16px;margin-bottom:16px;
+}
+.form-section h3{
+  font-size:.85rem;color:var(--text-bright);margin-bottom:14px;
+  padding-bottom:8px;border-bottom:1px solid var(--border);
+}
+.form-row{display:flex;gap:10px}
+.form-row .input-group{flex:1}
+
+/* ── Settings ── */
+.setting-row{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:14px 0;border-bottom:1px solid var(--border);
+}
+.setting-label{font-size:.85rem;color:var(--text-bright)}
+.setting-desc{font-size:.72rem;color:var(--text-dim);margin-top:2px}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px}
+.stat-box{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius-sm);padding:14px;text-align:center;
+}
+.stat-num{
+  font-family:'Cinzel',serif;font-size:1.5rem;font-weight:700;
+  background:linear-gradient(135deg,var(--crimson-glow),var(--violet-glow));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.stat-label{font-size:.68rem;color:var(--text-dim);margin-top:4px;text-transform:uppercase;letter-spacing:.06em}
+
+/* ── Toast ── */
+.toast{
+  position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(100px);
+  padding:12px 20px;border-radius:var(--radius);
+  background:var(--surface2);border:1px solid var(--border-glow);
+  color:var(--text-bright);font-size:.82rem;
+  z-index:999;transition:.3s;opacity:0;
+  box-shadow:0 8px 30px rgba(0,0,0,.4);
+  max-width:90%;text-align:center;
+}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+.toast.success{border-color:var(--crimson);
+  box-shadow:0 8px 30px rgba(196,30,58,.2)}
+
+/* ── Animations ── */
+@keyframes slideUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+.scanning-indicator{
+  text-align:center;padding:8px;font-size:.75rem;
+  color:var(--crimson-glow);animation:pulse 1.5s infinite;
+}
+
+/* ── Empty State ── */
+.empty{text-align:center;padding:40px 20px;color:var(--text-dim)}
+.empty .icon{font-size:2.5rem;margin-bottom:12px;filter:grayscale(.5)}
+.empty p{font-size:.85rem;line-height:1.5}
+
+/* ── Bottom Nav (mobile) ── */
+@media(max-width:600px){
+  .tabs{position:fixed;bottom:0;left:0;right:0;
+    border-radius:0;z-index:100;
+    background:var(--bg2);border:none;
+    border-top:1px solid var(--border);
+    padding:4px 8px calc(env(safe-area-inset-bottom,0px) + 4px);
+  }
+  .app{padding-bottom:80px}
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--surface2);border-radius:3px}
+
+/* ── Modal ── */
+.modal-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.7);
+  z-index:200;display:none;align-items:center;justify-content:center;
+  padding:20px;backdrop-filter:blur(4px);
+}
+.modal-overlay.show{display:flex}
+.modal{
+  background:var(--bg2);border:1px solid var(--border);
+  border-radius:var(--radius);padding:24px;
+  max-width:400px;width:100%;max-height:80vh;overflow-y:auto;
+  animation:slideUp .3s ease;
+}
+.modal h3{font-family:'Cinzel',serif;color:var(--text-bright);margin-bottom:16px}
+.modal-close{
+  float:right;background:none;border:none;color:var(--text-dim);
+  font-size:1.3rem;cursor:pointer;
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <h1>⬡ UNBOX ⬡</h1>
+    <p>Universal Blind Box Revealer</p>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="scan">⌖ Scan</button>
+    <button class="tab" data-tab="lookup">⌕ Lookup</button>
+    <button class="tab" data-tab="database">☰ Database</button>
+    <button class="tab" data-tab="add">+ Add</button>
+    <button class="tab" data-tab="settings">⚙</button>
+  </div>
+
+  <!-- ════ SCAN ════ -->
+  <div id="scan" class="panel active">
+    <div id="scanner-region">
+      <div class="scan-overlay"><span></span></div>
+      <div class="scan-line"></div>
+    </div>
+    <div class="scanner-controls">
+      <button class="btn btn-primary" id="btn-start-scan">Start Scanner</button>
+      <button class="btn btn-ghost btn-sm" id="btn-flip-cam">Flip</button>
+    </div>
+    <p class="scanning-indicator" id="scan-status" style="display:none">Scanning for codes…</p>
+    <div id="scan-result"></div>
+  </div>
+
+  <!-- ════ LOOKUP ════ -->
+  <div id="lookup" class="panel">
+    <div class="input-group">
+      <label>Enter code manually</label>
+      <input type="text" id="manual-code" placeholder="Type barcode, SKU, or box code…">
+    </div>
+    <button class="btn btn-primary" id="btn-lookup" style="width:100%;margin-bottom:16px">Reveal</button>
+    <div id="lookup-result"></div>
+    <div class="empty" id="lookup-empty">
+      <div class="icon">🔮</div>
+      <p>Enter a code from your blind box packaging to reveal what's inside.</p>
+    </div>
+  </div>
+
+  <!-- ════ DATABASE ════ -->
+  <div id="database" class="panel">
+    <div class="db-search">
+      <input type="text" id="db-search" placeholder="Search figures, series, codes…">
+    </div>
+    <div id="db-filter" style="margin-bottom:12px">
+      <select id="db-series-filter">
+        <option value="">All Series</option>
+      </select>
+    </div>
+    <div id="db-list"></div>
+  </div>
+
+  <!-- ════ ADD ════ -->
+  <div id="add" class="panel">
+    <div class="form-section">
+      <h3>⬡ Add New Entry</h3>
+      <div class="input-group">
+        <label>Series Name</label>
+        <input type="text" id="add-series" placeholder="e.g. Sonny Angels — Marine Series" list="series-list">
+        <datalist id="series-list"></datalist>
+      </div>
+      <div class="input-group">
+        <label>Figure Name</label>
+        <input type="text" id="add-figure" placeholder="e.g. Seahorse">
+      </div>
+      <div class="form-row">
+        <div class="input-group">
+          <label>Code / Barcode</label>
+          <input type="text" id="add-code" placeholder="Box code">
+        </div>
+        <div class="input-group">
+          <label>Rarity</label>
+          <select id="add-rarity">
+            <option value="common">Common</option>
+            <option value="rare">Rare</option>
+            <option value="secret">Secret</option>
+            <option value="ultra-rare">Ultra Rare</option>
+          </select>
+        </div>
+      </div>
+      <div class="input-group">
+        <label>Image URL (optional)</label>
+        <input type="url" id="add-image" placeholder="https://…">
+      </div>
+      <div class="input-group">
+        <label>Notes (optional)</label>
+        <textarea id="add-notes" placeholder="Position in box, weight hints, etc."></textarea>
+      </div>
+      <button class="btn btn-primary" id="btn-add" style="width:100%">Add to Database</button>
+    </div>
+
+    <div class="form-section">
+      <h3>⬡ Bulk Import</h3>
+      <p style="font-size:.78rem;color:var(--text-dim);margin-bottom:12px">Paste JSON or upload a previously exported database file.</p>
+      <textarea id="bulk-json" placeholder='[{"series":"...","figure":"...","code":"...","rarity":"common"}]' style="min-height:100px;font-family:'JetBrains Mono',monospace;font-size:.75rem"></textarea>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button class="btn btn-violet btn-sm" id="btn-import" style="flex:1">Import JSON</button>
+        <button class="btn btn-ghost btn-sm" id="btn-import-file" style="flex:1">Upload File</button>
+        <input type="file" id="file-import" accept=".json" style="display:none">
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ SETTINGS ════ -->
+  <div id="settings" class="panel">
+    <div class="stat-grid">
+      <div class="stat-box">
+        <div class="stat-num" id="stat-total">0</div>
+        <div class="stat-label">Total Entries</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" id="stat-series">0</div>
+        <div class="stat-label">Series</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" id="stat-community">0</div>
+        <div class="stat-label">Community Added</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" id="stat-scans">0</div>
+        <div class="stat-label">Total Scans</div>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <h3>⬡ Data Management</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-violet btn-sm" id="btn-export" style="flex:1">Export Database</button>
+        <button class="btn btn-ghost btn-sm" id="btn-reset" style="flex:1;color:var(--crimson)">Reset to Defaults</button>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <h3>⬡ Scanner Settings</h3>
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">Vibrate on scan</div>
+          <div class="setting-desc">Haptic feedback when a code is detected</div>
+        </div>
+        <input type="checkbox" id="set-vibrate" checked>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">Auto-lookup</div>
+          <div class="setting-desc">Immediately search after scanning</div>
+        </div>
+        <input type="checkbox" id="set-autolookup" checked>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">Sound on reveal</div>
+          <div class="setting-desc">Play a sound when a figure is found</div>
+        </div>
+        <input type="checkbox" id="set-sound" checked>
+      </div>
+    </div>
+
+    <div class="form-section" style="border-color:var(--crimson-dark)">
+      <h3 style="color:var(--crimson)">⬡ About</h3>
+      <p style="font-size:.78rem;color:var(--text-dim);line-height:1.6">
+        <strong style="color:var(--text-bright)">UNBOX</strong> is a community-powered blind box revealer. 
+        Scan or enter codes from your blind box packaging to find out what's inside before opening.
+        The database grows as users contribute new code-to-figure mappings.
+        <br><br>
+        No data is sent to any server — everything stays in your browser's local storage.
+        Export and share your database with friends via JSON files.
+      </p>
+    </div>
+  </div>
+</div>
+
+<!-- ── Detail Modal ── -->
+<div class="modal-overlay" id="detail-modal">
+  <div class="modal">
+    <button class="modal-close" id="modal-close">✕</button>
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<!-- ── Toast ── -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  UNBOX — Universal Blind Box Revealer
+// ═══════════════════════════════════════════════════════════════
+
+// ── Seed Data ──
+const SEED_DATA = [
+  // Pop Mart — Molly
+  {series:"Pop Mart — Molly My Instant Superpower",figure:"Flame Girl",code:"MP-IS-01",rarity:"common",source:"seed",notes:""},
+  {series:"Pop Mart — Molly My Instant Superpower",figure:"Electric Shock",code:"MP-IS-02",rarity:"common",source:"seed",notes:""},
+  {series:"Pop Mart — Molly My Instant Superpower",figure:"Invisible",code:"MP-IS-03",rarity:"common",source:"seed",notes:""},
+  {series:"Pop Mart — Molly My Instant Superpower",figure:"Telekinesis",code:"MP-IS-04",rarity:"common",source:"seed",notes:""},
+  {series:"Pop Mart — Molly My Instant Superpower",figure:"Time Freeze",code:"MP-IS-05",rarity:"rare",source:"seed",notes:""},
+  {series:"Pop Mart — Molly My Instant Superpower",figure:"Mind Reader",code:"MP-IS-06",rarity:"secret",source:"seed",notes:"Secret chase figure"},
+
+  // Sonny Angels — Marine
+  {series:"Sonny Angels — Marine Series",figure:"Clownfish",code:"SA-MA-01",rarity:"common",source:"seed",notes:""},
+  {series:"Sonny Angels — Marine Series",figure:"Seahorse",code:"SA-MA-02",rarity:"common",source:"seed",notes:""},
+  {series:"Sonny Angels — Marine Series",figure:"Jellyfish",code:"SA-MA-03",rarity:"common",source:"seed",notes:""},
+  {series:"Sonny Angels — Marine Series",figure:"Whale",code:"SA-MA-04",rarity:"rare",source:"seed",notes:""},
+  {series:"Sonny Angels — Marine Series",figure:"Sea Angel",code:"SA-MA-05",rarity:"secret",source:"seed",notes:"Robbie secret"},
+
+  // Sonny Angels — Fruit
+  {series:"Sonny Angels — Fruit Series",figure:"Strawberry",code:"SA-FR-01",rarity:"common",source:"seed",notes:""},
+  {series:"Sonny Angels — Fruit Series",figure:"Watermelon",code:"SA-FR-02",rarity:"common",source:"seed",notes:""},
+  {series:"Sonny Angels — Fruit Series",figure:"Peach",code:"SA-FR-03",rarity:"common",source:"seed",notes:""},
+  {series:"Sonny Angels — Fruit Series",figure:"Banana",code:"SA-FR-04",rarity:"common",source:"seed",notes:""},
+  {series:"Sonny Angels — Fruit Series",figure:"Durian",code:"SA-FR-05",rarity:"rare",source:"seed",notes:""},
+
+  // Labubu
+  {series:"Pop Mart — Labubu The Monsters",figure:"Labubu Classic",code:"LB-TM-01",rarity:"common",source:"seed",notes:""},
+  {series:"Pop Mart — Labubu The Monsters",figure:"Labubu Sleepy",code:"LB-TM-02",rarity:"common",source:"seed",notes:""},
+  {series:"Pop Mart — Labubu The Monsters",figure:"Labubu Angry",code:"LB-TM-03",rarity:"common",source:"seed",notes:""},
+  {series:"Pop Mart — Labubu The Monsters",figure:"Labubu Crying",code:"LB-TM-04",rarity:"rare",source:"seed",notes:""},
+  {series:"Pop Mart — Labubu The Monsters",figure:"Labubu Golden",code:"LB-TM-05",rarity:"ultra-rare",source:"seed",notes:"1/144 ratio"},
+
+  // Dimoo
+  {series:"Pop Mart — Dimoo World",figure:"Dimoo Astronaut",code:"DM-WD-01",rarity:"common",source:"seed",notes:""},
+  {series:"Pop Mart — Dimoo World",figure:"Dimoo Mermaid",code:"DM-WD-02",rarity:"common",source:"seed",notes:""},
+  {series:"Pop Mart — Dimoo World",figure:"Dimoo Dragon",code:"DM-WD-03",rarity:"rare",source:"seed",notes:""},
+  {series:"Pop Mart — Dimoo World",figure:"Dimoo Unicorn",code:"DM-WD-04",rarity:"secret",source:"seed",notes:""},
+
+  // Crybaby
+  {series:"Pop Mart — Crybaby Sad Club",figure:"Rainy Day",code:"CB-SC-01",rarity:"common",source:"seed",notes:""},
+  {series:"Pop Mart — Crybaby Sad Club",figure:"Lonely Night",code:"CB-SC-02",rarity:"common",source:"seed",notes:""},
+  {series:"Pop Mart — Crybaby Sad Club",figure:"Broken Heart",code:"CB-SC-03",rarity:"rare",source:"seed",notes:""},
+  {series:"Pop Mart — Crybaby Sad Club",figure:"Silent Tears",code:"CB-SC-04",rarity:"secret",source:"seed",notes:""},
+
+  // SKULLPANDA
+  {series:"Pop Mart — SKULLPANDA The Mare of Animals",figure:"Night Owl",code:"SP-MA-01",rarity:"common",source:"seed",notes:""},
+  {series:"Pop Mart — SKULLPANDA The Mare of Animals",figure:"Black Cat",code:"SP-MA-02",rarity:"common",source:"seed",notes:""},
+  {series:"Pop Mart — SKULLPANDA The Mare of Animals",figure:"Fox Spirit",code:"SP-MA-03",rarity:"rare",source:"seed",notes:""},
+  {series:"Pop Mart — SKULLPANDA The Mare of Animals",figure:"White Stag",code:"SP-MA-04",rarity:"secret",source:"seed",notes:""},
+
+  // ═══ SMISKI — ALL 18 SERIES ═══
+
+  // Smiski — Series 1 (2015, original)
+  {series:"Smiski — Series 1",figure:"Smiski Hugging Knees",code:"SM-S1-01",rarity:"common",source:"seed",notes:"Always in the corner hugging knees, staring into the distance"},
+  {series:"Smiski — Series 1",figure:"Smiski Sitting",code:"SM-S1-02",rarity:"common",source:"seed",notes:"Slim body, found on books or shelves"},
+  {series:"Smiski — Series 1",figure:"Smiski Looking Back",code:"SM-S1-03",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Series 1",figure:"Smiski Lounging",code:"SM-S1-04",rarity:"common",source:"seed",notes:"One of the heaviest at ~36.5g"},
+  {series:"Smiski — Series 1",figure:"Smiski Peeking",code:"SM-S1-05",rarity:"common",source:"seed",notes:"Always hunched over, peeking from the corner"},
+  {series:"Smiski — Series 1",figure:"Smiski Hiding",code:"SM-S1-06",rarity:"common",source:"seed",notes:"Hiding is his specialty"},
+  {series:"Smiski — Series 1",figure:"Smiski The Scream",code:"SM-S1-07",rarity:"secret",source:"seed",notes:"1/144 — Munch's The Scream pose, most wanted secret"},
+
+  // Smiski — Series 2 (discontinued)
+  {series:"Smiski — Series 2",figure:"Smiski Peeking Through",code:"SM-S2-01",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 2",figure:"Smiski Pushing",code:"SM-S2-02",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 2",figure:"Smiski Reaching",code:"SM-S2-03",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 2",figure:"Smiski Crawling",code:"SM-S2-04",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 2",figure:"Smiski Dangling",code:"SM-S2-05",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 2",figure:"Smiski Little Trio",code:"SM-S2-06",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 2",figure:"Smiski Venus",code:"SM-S2-07",rarity:"secret",source:"seed",notes:"1/144 — Birth of Venus pose, iconic secret"},
+
+  // Smiski — Series 3 (discontinued)
+  {series:"Smiski — Series 3",figure:"Smiski Clinging",code:"SM-S3-01",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 3",figure:"Smiski Waving",code:"SM-S3-02",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 3",figure:"Smiski Stretching Up",code:"SM-S3-03",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 3",figure:"Smiski Little Duo",code:"SM-S3-04",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 3",figure:"Smiski Squeezing In",code:"SM-S3-05",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 3",figure:"Smiski Leaning",code:"SM-S3-06",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 3",figure:"Smiski Thinker",code:"SM-S3-07",rarity:"secret",source:"seed",notes:"1/144 — Caught mid-thought"},
+
+  // Smiski — Series 4 (discontinued)
+  {series:"Smiski — Series 4",figure:"Smiski Lying Down",code:"SM-S4-01",rarity:"common",source:"seed",notes:"Discontinued — legs stretched, leaning against wall"},
+  {series:"Smiski — Series 4",figure:"Smiski Relaxed",code:"SM-S4-02",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 4",figure:"Smiski Squished",code:"SM-S4-03",rarity:"common",source:"seed",notes:"Loves narrow spaces, slightly squished"},
+  {series:"Smiski — Series 4",figure:"Smiski Lost",code:"SM-S4-04",rarity:"common",source:"seed",notes:"Can't find their favorite corner"},
+  {series:"Smiski — Series 4",figure:"Smiski Curled Up",code:"SM-S4-05",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 4",figure:"Smiski Tiptoeing",code:"SM-S4-06",rarity:"common",source:"seed",notes:"Discontinued series"},
+  {series:"Smiski — Series 4",figure:"Smiski Watchers",code:"SM-S4-07",rarity:"secret",source:"seed",notes:"1/144 — First double-figure secret, perched up high"},
+
+  // Smiski — Toilet Series (blue body)
+  {series:"Smiski — Toilet Series",figure:"Smiski Peek-a-Boo",code:"SM-TO-01",rarity:"common",source:"seed",notes:"Peeks from inside toilet paper roll, slim body"},
+  {series:"Smiski — Toilet Series",figure:"Smiski Little Smelly",code:"SM-TO-02",rarity:"common",source:"seed",notes:"Three tiny Smiskis holding their breath"},
+  {series:"Smiski — Toilet Series",figure:"Smiski Squatting",code:"SM-TO-03",rarity:"common",source:"seed",notes:"Always thinking, maybe copying people"},
+  {series:"Smiski — Toilet Series",figure:"Smiski Helping Out",code:"SM-TO-04",rarity:"common",source:"seed",notes:"Wants to help but toilet paper is too tiny"},
+  {series:"Smiski — Toilet Series",figure:"Smiski Resting",code:"SM-TO-05",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Toilet Series",figure:"Smiski Holding In",code:"SM-TO-06",rarity:"common",source:"seed",notes:"Holding in too long, doesn't know what to do"},
+  {series:"Smiski — Toilet Series",figure:"Smiski Toilet Secret",code:"SM-TO-07",rarity:"secret",source:"seed",notes:"1/144 — First blue secret figure"},
+
+  // Smiski — Bath Series
+  {series:"Smiski — Bath Series",figure:"Smiski Washing Hair",code:"SM-BA-01",rarity:"common",source:"seed",notes:"Glow in the dark"},
+  {series:"Smiski — Bath Series",figure:"Smiski Soaking",code:"SM-BA-02",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Bath Series",figure:"Smiski Scrubbing",code:"SM-BA-03",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Bath Series",figure:"Smiski Showering",code:"SM-BA-04",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Bath Series",figure:"Smiski Drying Off",code:"SM-BA-05",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Bath Series",figure:"Smiski Rubber Duck",code:"SM-BA-06",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Bath Series",figure:"Smiski Bath Secret",code:"SM-BA-07",rarity:"secret",source:"seed",notes:"1/144 chance"},
+
+  // Smiski — Living Series
+  {series:"Smiski — Living Series",figure:"Smiski Gazing (Twilight)",code:"SM-LV-01",rarity:"common",source:"seed",notes:"Gazing into the distance, feeling twilight"},
+  {series:"Smiski — Living Series",figure:"Smiski Flute Player",code:"SM-LV-02",rarity:"common",source:"seed",notes:"Free, relaxed personality, by the window"},
+  {series:"Smiski — Living Series",figure:"Smiski Shy",code:"SM-LV-03",rarity:"common",source:"seed",notes:"Shy and modest personality"},
+  {series:"Smiski — Living Series",figure:"Smiski Napping",code:"SM-LV-04",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Living Series",figure:"Smiski Stretching",code:"SM-LV-05",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Living Series",figure:"Smiski Lounging",code:"SM-LV-06",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Living Series",figure:"Smiski Living Secret",code:"SM-LV-07",rarity:"secret",source:"seed",notes:"1/144 chance"},
+
+  // Smiski — Bed Series
+  {series:"Smiski — Bed Series",figure:"Smiski Before Rest",code:"SM-BE-01",rarity:"common",source:"seed",notes:"Taking a relaxing moment before bed"},
+  {series:"Smiski — Bed Series",figure:"Smiski Sleepy",code:"SM-BE-02",rarity:"common",source:"seed",notes:"Standing with favorite pillow, looking sleepy"},
+  {series:"Smiski — Bed Series",figure:"Smiski Co-sleeping",code:"SM-BE-03",rarity:"common",source:"seed",notes:"Snuggling next to Little Smiski by the wall"},
+  {series:"Smiski — Bed Series",figure:"Smiski Reading",code:"SM-BE-04",rarity:"common",source:"seed",notes:"Quietly reading a book by the bedside"},
+  {series:"Smiski — Bed Series",figure:"Smiski At Sleep",code:"SM-BE-05",rarity:"common",source:"seed",notes:"Curled up small, sleeping in the corner"},
+  {series:"Smiski — Bed Series",figure:"Smiski Fussing",code:"SM-BE-06",rarity:"common",source:"seed",notes:"Crying at night, favorite corner was taken"},
+  {series:"Smiski — Bed Series",figure:"Smiski Bed Secret",code:"SM-BE-07",rarity:"secret",source:"seed",notes:"1/144 chance"},
+
+  // Smiski — Yoga Series
+  {series:"Smiski — Yoga Series",figure:"Smiski Calming Mind",code:"SM-YO-01",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Yoga Series",figure:"Smiski More Flexible",code:"SM-YO-02",rarity:"common",source:"seed",notes:"Wanting to become more flexible"},
+  {series:"Smiski — Yoga Series",figure:"Smiski Body Correction",code:"SM-YO-03",rarity:"common",source:"seed",notes:"Trying to correct body distortions"},
+  {series:"Smiski — Yoga Series",figure:"Smiski Balance",code:"SM-YO-04",rarity:"common",source:"seed",notes:"Struggling to keep balance"},
+  {series:"Smiski — Yoga Series",figure:"Smiski Stretches",code:"SM-YO-05",rarity:"common",source:"seed",notes:"Doing stretches"},
+  {series:"Smiski — Yoga Series",figure:"Smiski Flatter Stomach",code:"SM-YO-06",rarity:"common",source:"seed",notes:"Aiming for a flatter stomach"},
+  {series:"Smiski — Yoga Series",figure:"Smiski Yoga Secret",code:"SM-YO-07",rarity:"secret",source:"seed",notes:"1/144 chance"},
+
+  // Smiski — Cheer Series
+  {series:"Smiski — Cheer Series",figure:"Smiski Leading Cheer",code:"SM-CH-01",rarity:"common",source:"seed",notes:"Leading the cheering"},
+  {series:"Smiski — Cheer Series",figure:"Smiski Drummer",code:"SM-CH-02",rarity:"common",source:"seed",notes:"Playing a drum to cheer"},
+  {series:"Smiski — Cheer Series",figure:"Smiski Afro Costume",code:"SM-CH-03",rarity:"common",source:"seed",notes:"Wearing a flashy afro costume"},
+  {series:"Smiski — Cheer Series",figure:"Smiski Pom-poms",code:"SM-CH-04",rarity:"common",source:"seed",notes:"Cheering with pom-poms"},
+  {series:"Smiski — Cheer Series",figure:"Little Smiski Pom-poms",code:"SM-CH-05",rarity:"common",source:"seed",notes:"Tiny Smiski cheering with all their might"},
+  {series:"Smiski — Cheer Series",figure:"Smiski Megaphone",code:"SM-CH-06",rarity:"common",source:"seed",notes:"Cheering with a megaphone"},
+  {series:"Smiski — Cheer Series",figure:"Smiski Cheerleader Secret",code:"SM-CH-07",rarity:"secret",source:"seed",notes:"1/144 — 'We can do it!' squad leader"},
+
+  // Smiski — Museum Series
+  {series:"Smiski — Museum Series",figure:"Smiski The Source",code:"SM-MU-01",rarity:"common",source:"seed",notes:"Pouring water from a pot"},
+  {series:"Smiski — Museum Series",figure:"Smiski Fujin & Raijin",code:"SM-MU-02",rarity:"common",source:"seed",notes:"Trying to create wind and lightning"},
+  {series:"Smiski — Museum Series",figure:"Smiski Bacchus",code:"SM-MU-03",rarity:"common",source:"seed",notes:"Drunk and feeling good"},
+  {series:"Smiski — Museum Series",figure:"Smiski Velázquez",code:"SM-MU-04",rarity:"common",source:"seed",notes:"Painting with brush and palette"},
+  {series:"Smiski — Museum Series",figure:"Smiski Dalí",code:"SM-MU-05",rarity:"common",source:"seed",notes:"Melting and softening alongside a clock"},
+  {series:"Smiski — Museum Series",figure:"Smiski Pearl Earring",code:"SM-MU-06",rarity:"common",source:"seed",notes:"Wearing a pearl earring"},
+  {series:"Smiski — Museum Series",figure:"Smiski King Tut",code:"SM-MU-07",rarity:"secret",source:"seed",notes:"1/144 — Pharaoh form, center of Museum Art secret set"},
+
+  // Smiski — @ Work Series
+  {series:"Smiski — @ Work Series",figure:"Smiski Complimenting",code:"SM-WK-01",rarity:"common",source:"seed",notes:"Complimenting your work sincerely"},
+  {series:"Smiski — @ Work Series",figure:"Smiski Computer",code:"SM-WK-02",rarity:"common",source:"seed",notes:"Researching something on a computer"},
+  {series:"Smiski — @ Work Series",figure:"Smiski Presentation",code:"SM-WK-03",rarity:"common",source:"seed",notes:"Giving a presentation"},
+  {series:"Smiski — @ Work Series",figure:"Smiski Inspiration",code:"SM-WK-04",rarity:"common",source:"seed",notes:"Having a sudden inspiration"},
+  {series:"Smiski — @ Work Series",figure:"Smiski Hurrying",code:"SM-WK-05",rarity:"common",source:"seed",notes:"Hurrying to work"},
+  {series:"Smiski — @ Work Series",figure:"Smiski Meeting",code:"SM-WK-06",rarity:"common",source:"seed",notes:"Thinking during a meeting"},
+  {series:"Smiski — @ Work Series",figure:"Smiski Lucky Cat",code:"SM-WK-07",rarity:"secret",source:"seed",notes:"1/144 — Lucky cat form with cat-ear head"},
+
+  // Smiski — Dressing Series
+  {series:"Smiski — Dressing Series",figure:"Smiski Underpants",code:"SM-DR-01",rarity:"common",source:"seed",notes:"Putting on underpants, embarrassed"},
+  {series:"Smiski — Dressing Series",figure:"Smiski Struggling",code:"SM-DR-02",rarity:"common",source:"seed",notes:"Sad Smiski trying on clothes"},
+  {series:"Smiski — Dressing Series",figure:"Smiski Tight Pants",code:"SM-DR-03",rarity:"common",source:"seed",notes:"Trying to put on tight pants"},
+  {series:"Smiski — Dressing Series",figure:"Smiski Putting On Socks",code:"SM-DR-04",rarity:"common",source:"seed",notes:"One of the lightest at ~21.5g"},
+  {series:"Smiski — Dressing Series",figure:"Smiski Hat",code:"SM-DR-05",rarity:"common",source:"seed",notes:"Trying on a hat"},
+  {series:"Smiski — Dressing Series",figure:"Smiski Scarf",code:"SM-DR-06",rarity:"common",source:"seed",notes:"Wrapping a scarf"},
+  {series:"Smiski — Dressing Series",figure:"Smiski Bunny",code:"SM-DR-07",rarity:"secret",source:"seed",notes:"1/144 — Bunny costume, fan-favorite cute secret"},
+
+  // Smiski — Exercising Series
+  {series:"Smiski — Exercising Series",figure:"Smiski Doing Crunches",code:"SM-EX-01",rarity:"common",source:"seed",notes:"Training abdominal muscles"},
+  {series:"Smiski — Exercising Series",figure:"Little Smiski Balance",code:"SM-EX-02",rarity:"common",source:"seed",notes:"Training core balance"},
+  {series:"Smiski — Exercising Series",figure:"Smiski Aerobics",code:"SM-EX-03",rarity:"common",source:"seed",notes:"Increasing stamina"},
+  {series:"Smiski — Exercising Series",figure:"Smiski Weights",code:"SM-EX-04",rarity:"common",source:"seed",notes:"Lifting tiny weights"},
+  {series:"Smiski — Exercising Series",figure:"Smiski Hula Hoop",code:"SM-EX-05",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Exercising Series",figure:"Smiski Stretching",code:"SM-EX-06",rarity:"common",source:"seed",notes:"Stretching is very important before exercise!"},
+  {series:"Smiski — Exercising Series",figure:"Smiski Flexing",code:"SM-EX-07",rarity:"secret",source:"seed",notes:"1/144 — Been hitting the gym a little too much"},
+
+  // Smiski — Moving Series
+  {series:"Smiski — Moving Series",figure:"Smiski Carrying Box",code:"SM-MV-01",rarity:"common",source:"seed",notes:"Helping you move"},
+  {series:"Smiski — Moving Series",figure:"Smiski Bubble Wrap",code:"SM-MV-02",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Moving Series",figure:"Smiski Taping Box",code:"SM-MV-03",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Moving Series",figure:"Smiski Unpacking",code:"SM-MV-04",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Moving Series",figure:"Smiski Cleaning",code:"SM-MV-05",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Moving Series",figure:"Smiski Resting After Move",code:"SM-MV-06",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Moving Series",figure:"Smiski Lost with Teddy",code:"SM-MV-07",rarity:"secret",source:"seed",notes:"1/72 — Better odds, lost-looking Smiski with teddy bear"},
+
+  // Smiski — Hippers Series (2025)
+  {series:"Smiski — Hippers Series",figure:"Smiski Hipper Sitting",code:"SM-HP-01",rarity:"common",source:"seed",notes:"Adhesive backing, sticks to surfaces"},
+  {series:"Smiski — Hippers Series",figure:"Smiski Hipper Dangling",code:"SM-HP-02",rarity:"common",source:"seed",notes:"Adhesive backing"},
+  {series:"Smiski — Hippers Series",figure:"Smiski Hipper Peeking",code:"SM-HP-03",rarity:"common",source:"seed",notes:"Adhesive backing"},
+  {series:"Smiski — Hippers Series",figure:"Smiski Hipper Waving",code:"SM-HP-04",rarity:"common",source:"seed",notes:"Adhesive backing"},
+  {series:"Smiski — Hippers Series",figure:"Smiski Hipper Sleeping",code:"SM-HP-05",rarity:"common",source:"seed",notes:"Adhesive backing"},
+  {series:"Smiski — Hippers Series",figure:"Smiski Hipper Climbing",code:"SM-HP-06",rarity:"common",source:"seed",notes:"Adhesive backing"},
+  {series:"Smiski — Hippers Series",figure:"Smiski Hipper Musical",code:"SM-HP-07",rarity:"secret",source:"seed",notes:"1/12 — Easiest secret, chill vibes musical figure"},
+
+  // Smiski — Sunday Series (2025)
+  {series:"Smiski — Sunday Series",figure:"Smiski Soap Bubbles",code:"SM-SU-01",rarity:"common",source:"seed",notes:"Blowing soap bubbles"},
+  {series:"Smiski — Sunday Series",figure:"Smiski Paper Airplane",code:"SM-SU-02",rarity:"common",source:"seed",notes:"Flying a paper airplane"},
+  {series:"Smiski — Sunday Series",figure:"Smiski Napping",code:"SM-SU-03",rarity:"common",source:"seed",notes:"Napping in the sunlight"},
+  {series:"Smiski — Sunday Series",figure:"Smiski Guitar",code:"SM-SU-04",rarity:"common",source:"seed",notes:"Singing while playing guitar"},
+  {series:"Smiski — Sunday Series",figure:"Smiski Skateboard",code:"SM-SU-05",rarity:"common",source:"seed",notes:"Riding a skateboard"},
+  {series:"Smiski — Sunday Series",figure:"Smiski Watering",code:"SM-SU-06",rarity:"common",source:"seed",notes:"Watering flowers"},
+  {series:"Smiski — Sunday Series",figure:"Smiski Dog Walk",code:"SM-SU-07",rarity:"secret",source:"seed",notes:"1/72 — First ever Smiski dog, duo figure"},
+
+  // Smiski — Birthday Series (10th anniversary, 2025)
+  {series:"Smiski — Birthday Series",figure:"Smiski Giving a Bouquet",code:"SM-BD-01",rarity:"common",source:"seed",notes:"10th anniversary series"},
+  {series:"Smiski — Birthday Series",figure:"Smiski Wrapped Up",code:"SM-BD-02",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Birthday Series",figure:"Smiski Popping Confetti",code:"SM-BD-03",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Birthday Series",figure:"Smiski Birthday Message",code:"SM-BD-04",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Birthday Series",figure:"Little Smiski Decorating",code:"SM-BD-05",rarity:"common",source:"seed",notes:""},
+  {series:"Smiski — Birthday Series",figure:"Smiski Tasting",code:"SM-BD-06",rarity:"common",source:"seed",notes:"Sneaking a bite of birthday cake"},
+  {series:"Smiski — Birthday Series",figure:"Smiski Birthday Candle",code:"SM-BD-07",rarity:"secret",source:"seed",notes:"1/72 — Worried candle might melt before cake gets cut"},
+];
+
+// ── State ──
+const DB_KEY = 'unbox_db';
+const SETTINGS_KEY = 'unbox_settings';
+const STATS_KEY = 'unbox_stats';
+
+let db = [];
+let scanner = null;
+let scanning = false;
+let cameraFacing = 'environment';
+
+function loadDB() {
+  const stored = localStorage.getItem(DB_KEY);
+  if (stored) {
+    db = JSON.parse(stored);
+  } else {
+    db = [...SEED_DATA];
+    saveDB();
+  }
+}
+
+function saveDB() {
+  localStorage.setItem(DB_KEY, JSON.stringify(db));
+}
+
+function getSettings() {
+  const def = { vibrate: true, autolookup: true, sound: true };
+  try { return { ...def, ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) }; }
+  catch { return def; }
+}
+
+function saveSettings(s) {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+}
+
+function getStats() {
+  const def = { scans: 0 };
+  try { return { ...def, ...JSON.parse(localStorage.getItem(STATS_KEY)) }; }
+  catch { return def; }
+}
+
+function saveStats(s) {
+  localStorage.setItem(STATS_KEY, JSON.stringify(s));
+}
+
+// ── Init ──
+loadDB();
+const settings = getSettings();
+const stats = getStats();
+
+document.getElementById('set-vibrate').checked = settings.vibrate;
+document.getElementById('set-autolookup').checked = settings.autolookup;
+document.getElementById('set-sound').checked = settings.sound;
+
+// ── Tabs ──
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById(tab.dataset.tab).classList.add('active');
+    if (tab.dataset.tab === 'database') renderDB();
+    if (tab.dataset.tab === 'settings') renderStats();
+    if (tab.dataset.tab === 'add') populateSeriesList();
+    // Stop scanner when leaving scan tab
+    if (tab.dataset.tab !== 'scan' && scanning) stopScanner();
+  });
+});
+
+// ── Lookup ──
+function lookupCode(code) {
+  const normalized = code.trim().toUpperCase();
+  return db.filter(e => e.code.toUpperCase() === normalized);
+}
+
+function fuzzySearch(query) {
+  const q = query.toLowerCase();
+  return db.filter(e =>
+    e.code.toLowerCase().includes(q) ||
+    e.figure.toLowerCase().includes(q) ||
+    e.series.toLowerCase().includes(q) ||
+    (e.notes && e.notes.toLowerCase().includes(q))
+  );
+}
+
+function renderResult(container, results, code) {
+  if (results.length === 0) {
+    container.innerHTML = `
+      <div class="result-card not-found">
+        <div class="result-header">
+          <div class="result-icon">❓</div>
+          <div>
+            <div class="result-title">Unknown Code</div>
+            <div class="result-series">Not found in database</div>
+          </div>
+        </div>
+        <div class="result-body">
+          <p class="result-code">Code: ${escapeHtml(code)}</p>
+          <p style="font-size:.8rem;color:var(--text-dim);margin-top:8px">
+            This code isn't in the database yet. Be the first to add it!
+          </p>
+          <button class="btn btn-violet btn-sm" style="margin-top:12px;width:100%" onclick="prefillAdd('${escapeHtml(code)}')">
+            + Add This Code
+          </button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = results.map(r => `
+    <div class="result-card found">
+      <div class="result-header">
+        <div class="result-icon">${rarityEmoji(r.rarity)}</div>
+        <div>
+          <div class="result-title">${escapeHtml(r.figure)}</div>
+          <div class="result-series">${escapeHtml(r.series)}</div>
+        </div>
+      </div>
+      <div class="result-body">
+        ${r.image ? `<img class="result-img" src="${escapeHtml(r.image)}" alt="${escapeHtml(r.figure)}" onerror="this.style.display='none'">` : ''}
+        <div class="result-meta">
+          <span class="meta-tag ${r.rarity}">${r.rarity.toUpperCase()}</span>
+          ${r.source === 'community' ? '<span class="meta-tag">COMMUNITY</span>' : '<span class="meta-tag">VERIFIED</span>'}
+        </div>
+        ${r.notes ? `<p style="font-size:.8rem;color:var(--text-dim);margin-bottom:8px">${escapeHtml(r.notes)}</p>` : ''}
+        <p class="result-code">Code: ${escapeHtml(r.code)}</p>
+      </div>
+    </div>
+  `).join('');
+
+  playRevealSound();
+}
+
+function rarityEmoji(r) {
+  switch(r) {
+    case 'common': return '📦';
+    case 'rare': return '✨';
+    case 'secret': return '🔮';
+    case 'ultra-rare': return '💎';
+    default: return '📦';
+  }
+}
+
+// ── Manual Lookup ──
+document.getElementById('btn-lookup').addEventListener('click', () => {
+  const code = document.getElementById('manual-code').value.trim();
+  if (!code) return;
+  document.getElementById('lookup-empty').style.display = 'none';
+  const results = lookupCode(code);
+  stats.scans++;
+  saveStats(stats);
+  renderResult(document.getElementById('lookup-result'), results, code);
+});
+
+document.getElementById('manual-code').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') document.getElementById('btn-lookup').click();
+});
+
+// ── Scanner ──
+document.getElementById('btn-start-scan').addEventListener('click', () => {
+  if (scanning) {
+    stopScanner();
+  } else {
+    startScanner();
+  }
+});
+
+document.getElementById('btn-flip-cam').addEventListener('click', () => {
+  cameraFacing = cameraFacing === 'environment' ? 'user' : 'environment';
+  if (scanning) {
+    stopScanner().then(() => startScanner());
+  }
+});
+
+async function startScanner() {
+  const btn = document.getElementById('btn-start-scan');
+  const status = document.getElementById('scan-status');
+
+  try {
+    scanner = new Html5Qrcode('scanner-region');
+    await scanner.start(
+      { facingMode: cameraFacing },
+      { fps: 10, qrbox: { width: 200, height: 200 }, aspectRatio: 1.0 },
+      onScanSuccess,
+      () => {} // ignore errors during scanning
+    );
+    scanning = true;
+    btn.textContent = 'Stop Scanner';
+    btn.classList.remove('btn-primary');
+    btn.classList.add('btn-ghost');
+    btn.style.color = 'var(--crimson)';
+    status.style.display = 'block';
+  } catch (err) {
+    toast('Camera access denied or unavailable', false);
+    console.error(err);
+  }
+}
+
+async function stopScanner() {
+  const btn = document.getElementById('btn-start-scan');
+  const status = document.getElementById('scan-status');
+  if (scanner) {
+    try { await scanner.stop(); } catch {}
+    scanner = null;
+  }
+  scanning = false;
+  btn.textContent = 'Start Scanner';
+  btn.classList.add('btn-primary');
+  btn.classList.remove('btn-ghost');
+  btn.style.color = '';
+  status.style.display = 'none';
+}
+
+function onScanSuccess(decodedText) {
+  if (settings.vibrate && navigator.vibrate) navigator.vibrate(100);
+  stats.scans++;
+  saveStats(stats);
+
+  if (settings.autolookup) {
+    const results = lookupCode(decodedText);
+    renderResult(document.getElementById('scan-result'), results, decodedText);
+    stopScanner();
+  } else {
+    document.getElementById('scan-result').innerHTML = `
+      <div class="result-card not-found">
+        <div class="result-body">
+          <p class="result-code">Scanned: ${escapeHtml(decodedText)}</p>
+          <button class="btn btn-primary btn-sm" style="margin-top:8px;width:100%"
+            onclick="revealScanned('${escapeHtml(decodedText)}')">Reveal</button>
+        </div>
+      </div>`;
+  }
+}
+
+window.revealScanned = function(code) {
+  const results = lookupCode(code);
+  renderResult(document.getElementById('scan-result'), results, code);
+};
+
+// ── Database View ──
+function renderDB() {
+  const search = document.getElementById('db-search').value.toLowerCase();
+  const seriesFilter = document.getElementById('db-series-filter').value;
+  const container = document.getElementById('db-list');
+
+  let items = search ? fuzzySearch(search) : [...db];
+  if (seriesFilter) items = items.filter(e => e.series === seriesFilter);
+
+  // Group by series
+  const groups = {};
+  items.forEach(e => {
+    if (!groups[e.series]) groups[e.series] = [];
+    groups[e.series].push(e);
+  });
+
+  // Populate filter
+  const allSeries = [...new Set(db.map(e => e.series))].sort();
+  const filterEl = document.getElementById('db-series-filter');
+  const currentVal = filterEl.value;
+  filterEl.innerHTML = '<option value="">All Series</option>' +
+    allSeries.map(s => `<option value="${escapeHtml(s)}" ${s === currentVal ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('');
+
+  if (Object.keys(groups).length === 0) {
+    container.innerHTML = `<div class="empty"><div class="icon">📭</div><p>No entries found</p></div>`;
+    return;
+  }
+
+  container.innerHTML = Object.entries(groups).map(([series, figures]) => `
+    <div class="series-group">
+      <div class="series-title">
+        ${escapeHtml(series)}
+        <span class="count">${figures.length}</span>
+      </div>
+      ${figures.map(f => `
+        <div class="figure-row" onclick="showDetail(${db.indexOf(f)})">
+          <span style="font-size:1.1rem">${rarityEmoji(f.rarity)}</span>
+          <span class="fig-name">${escapeHtml(f.figure)}</span>
+          <span class="fig-rarity meta-tag ${f.rarity}">${f.rarity}</span>
+          <span class="fig-code">${escapeHtml(f.code)}</span>
+        </div>
+      `).join('')}
+    </div>
+  `).join('');
+}
+
+document.getElementById('db-search').addEventListener('input', renderDB);
+document.getElementById('db-series-filter').addEventListener('change', renderDB);
+
+// ── Detail Modal ──
+window.showDetail = function(idx) {
+  const entry = db[idx];
+  if (!entry) return;
+  const modal = document.getElementById('detail-modal');
+  document.getElementById('modal-content').innerHTML = `
+    <div style="text-align:center;margin-bottom:16px">
+      <div style="font-size:3rem;margin-bottom:8px">${rarityEmoji(entry.rarity)}</div>
+      <h3 style="margin-bottom:4px">${escapeHtml(entry.figure)}</h3>
+      <p style="font-size:.8rem;color:var(--text-dim)">${escapeHtml(entry.series)}</p>
+    </div>
+    ${entry.image ? `<img class="result-img" src="${escapeHtml(entry.image)}" alt="" onerror="this.style.display='none'">` : ''}
+    <div class="result-meta" style="justify-content:center;margin:12px 0">
+      <span class="meta-tag ${entry.rarity}">${entry.rarity.toUpperCase()}</span>
+      <span class="meta-tag">${entry.source === 'community' ? 'COMMUNITY' : 'VERIFIED'}</span>
+    </div>
+    <div style="background:var(--surface);padding:12px;border-radius:var(--radius-sm);margin-bottom:12px">
+      <p class="result-code" style="text-align:center;font-size:.9rem">${escapeHtml(entry.code)}</p>
+    </div>
+    ${entry.notes ? `<p style="font-size:.82rem;color:var(--text-dim);text-align:center">${escapeHtml(entry.notes)}</p>` : ''}
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button class="btn btn-ghost btn-sm" style="flex:1;color:var(--crimson)" onclick="deleteEntry(${idx})">Delete</button>
+      <button class="btn btn-ghost btn-sm" style="flex:1" onclick="closeModal()">Close</button>
+    </div>
+  `;
+  modal.classList.add('show');
+};
+
+window.closeModal = function() {
+  document.getElementById('detail-modal').classList.remove('show');
+};
+document.getElementById('modal-close').addEventListener('click', closeModal);
+document.getElementById('detail-modal').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeModal();
+});
+
+window.deleteEntry = function(idx) {
+  if (confirm('Remove this entry from the database?')) {
+    db.splice(idx, 1);
+    saveDB();
+    closeModal();
+    renderDB();
+    toast('Entry removed');
+  }
+};
+
+// ── Add Entry ──
+function populateSeriesList() {
+  const list = document.getElementById('series-list');
+  const allSeries = [...new Set(db.map(e => e.series))].sort();
+  list.innerHTML = allSeries.map(s => `<option value="${escapeHtml(s)}">`).join('');
+}
+
+document.getElementById('btn-add').addEventListener('click', () => {
+  const series = document.getElementById('add-series').value.trim();
+  const figure = document.getElementById('add-figure').value.trim();
+  const code = document.getElementById('add-code').value.trim();
+  const rarity = document.getElementById('add-rarity').value;
+  const image = document.getElementById('add-image').value.trim();
+  const notes = document.getElementById('add-notes').value.trim();
+
+  if (!series || !figure || !code) {
+    toast('Series, figure name, and code are required', false);
+    return;
+  }
+
+  // Check duplicate
+  if (db.some(e => e.code.toUpperCase() === code.toUpperCase())) {
+    toast('This code already exists in the database', false);
+    return;
+  }
+
+  db.push({ series, figure, code, rarity, image: image || undefined, notes, source: 'community' });
+  saveDB();
+  toast('Entry added successfully!', true);
+
+  // Clear form
+  document.getElementById('add-series').value = '';
+  document.getElementById('add-figure').value = '';
+  document.getElementById('add-code').value = '';
+  document.getElementById('add-image').value = '';
+  document.getElementById('add-notes').value = '';
+});
+
+window.prefillAdd = function(code) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelector('[data-tab="add"]').classList.add('active');
+  document.getElementById('add').classList.add('active');
+  document.getElementById('add-code').value = code;
+  populateSeriesList();
+};
+
+// ── Import / Export ──
+document.getElementById('btn-import').addEventListener('click', () => {
+  const json = document.getElementById('bulk-json').value.trim();
+  if (!json) return;
+  try {
+    const data = JSON.parse(json);
+    if (!Array.isArray(data)) throw new Error('Must be an array');
+    let added = 0;
+    data.forEach(entry => {
+      if (entry.code && entry.figure && entry.series) {
+        if (!db.some(e => e.code.toUpperCase() === entry.code.toUpperCase())) {
+          db.push({
+            series: entry.series,
+            figure: entry.figure,
+            code: entry.code,
+            rarity: entry.rarity || 'common',
+            image: entry.image || undefined,
+            notes: entry.notes || '',
+            source: 'community'
+          });
+          added++;
+        }
+      }
+    });
+    saveDB();
+    document.getElementById('bulk-json').value = '';
+    toast(`Imported ${added} new entries!`, true);
+  } catch (err) {
+    toast('Invalid JSON format', false);
+  }
+});
+
+document.getElementById('btn-import-file').addEventListener('click', () => {
+  document.getElementById('file-import').click();
+});
+
+document.getElementById('file-import').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    document.getElementById('bulk-json').value = ev.target.result;
+    document.getElementById('btn-import').click();
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+document.getElementById('btn-export').addEventListener('click', () => {
+  const json = JSON.stringify(db, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `unbox-database-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('Database exported!', true);
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  if (confirm('Reset database to seed data only? Community entries will be lost.')) {
+    db = [...SEED_DATA];
+    saveDB();
+    renderDB();
+    renderStats();
+    toast('Database reset to defaults');
+  }
+});
+
+// ── Settings ──
+['vibrate', 'autolookup', 'sound'].forEach(key => {
+  document.getElementById(`set-${key}`).addEventListener('change', (e) => {
+    settings[key] = e.target.checked;
+    saveSettings(settings);
+  });
+});
+
+function renderStats() {
+  const community = db.filter(e => e.source === 'community').length;
+  const series = new Set(db.map(e => e.series)).size;
+  document.getElementById('stat-total').textContent = db.length;
+  document.getElementById('stat-series').textContent = series;
+  document.getElementById('stat-community').textContent = community;
+  document.getElementById('stat-scans').textContent = stats.scans;
+}
+renderStats();
+
+// ── Sound ──
+function playRevealSound() {
+  if (!settings.sound) return;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(523, ctx.currentTime);
+    osc.frequency.setValueAtTime(659, ctx.currentTime + 0.1);
+    osc.frequency.setValueAtTime(784, ctx.currentTime + 0.2);
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.4);
+  } catch {}
+}
+
+// ── Toast ──
+function toast(msg, success = false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (success ? ' success' : '');
+  clearTimeout(el._timeout);
+  el._timeout = setTimeout(() => el.className = 'toast', 2500);
+}
+
+// ── Util ──
+function escapeHtml(str) {
+  if (!str) return '';
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+</script>
+</body>
+</html>
